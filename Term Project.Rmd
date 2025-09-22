@@ -1,0 +1,242 @@
+```{r}
+install.packages("readxl")
+install.packages("dplyr")
+install.packages("lubridate")
+```
+
+
+```{r}
+hotel <- "~/UHart/Sem 2/QNT745 Data Vizualization/R Codes-Data Viz/Project/Hotel booking data.csv"
+data <- read.csv(hotel)
+head(data)
+summary(data)
+str(data)
+```
+```{r}
+missing_values <- sapply(data, function(x) sum(is.na(x)))
+
+missing_values <- missing_values[missing_values > 0]
+
+print(missing_values)
+
+```
+```{r}
+data <- data %>% select(-agent, -company)
+```
+
+```{r}
+data$children[is.na(data$children)] <- 0
+data$country[data$country == "" | trimws(data$country) == ""] <- "Unknown"
+table(data$country, useNA = "ifany")
+```
+
+```{r}
+data <- data %>% select(-name, -email, -phone.number, -credit_card, -meal, -distribution_channel
+, -reserved_room_type, -assigned_room_type, -booking_changes, -deposit_type, -reservation_status_date)
+```
+
+```{r}
+data <- data %>% filter(adr >= 50)
+```
+
+```{r}
+data <- data %>% mutate(total_stay_nights = stays_in_weekend_nights + stays_in_week_nights)
+data <- data %>% mutate(arrival_date = as.Date(paste(arrival_date_year, arrival_date_month, arrival_date_day_of_month, sep = "-"), format = "%Y-%B-%d"))
+data <- data %>% mutate(total_guests = adults + children + babies)
+data <- data %>% mutate(total_revenue = total_stay_nights * adr)
+```
+
+```{r}
+str(data)
+```
+```{r}
+data$is_canceled <- as.numeric(as.character(data$is_canceled))
+data$market_segment <- as.factor(data$market_segment)
+data$country <- as.factor(data$country)
+data$arrival_date_year <- as.factor(data$arrival_date_year)
+data$arrival_date_week_number <- as.factor(data$arrival_date_week_number)
+data$arrival_date_day_of_month <- as.factor(data$arrival_date_day_of_month)
+data$is_repeated_guest <- as.factor(data$is_repeated_guest)
+data$customer_type <- as.factor(data$customer_type)
+data$reservation_status <- as.factor(data$reservation_status)
+
+data <- data %>% rename(average_daily_rate = adr)
+```
+
+
+```{r}
+write.csv(data, "C:/Users/naazf/OneDrive/Documents/UHart/Sem 2/QNT745 Data Vizualization/R Codes-Data Viz/Project/Updated_Hotel_Booking_Data.csv", row.names = FALSE)
+```
+
+```{r}
+str(data)
+```
+```{r}
+
+# Summarize data to calculate average daily rate for each month and year
+avg_adr_trend <- data %>%
+  group_by(arrival_date_year, arrival_date_month) %>%
+  summarize(avg_adr = mean(average_daily_rate, na.rm = TRUE)) %>%
+  mutate(arrival_date_month = factor(arrival_date_month, 
+                                     levels = month.name)) # Ensure months are ordered
+
+# Create a line chart
+ggplot(avg_adr_trend, aes(x = arrival_date_month, y = avg_adr, color = arrival_date_year, group = arrival_date_year)) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  labs(title = "Average Daily Rate Trend Over Time",
+       x = "Month",
+       y = "Average Daily Rate ($)",
+       color = "Year") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+  scale_color_manual(values = c("2015" = "blue", "2016" = "green", "2017" = "red")) # Optional: Set custom colors for years
+
+```
+```{r}
+# Summarize data to calculate average daily rate for each hotel type
+avg_adr_hotel <- data %>%
+  group_by(hotel) %>%
+  summarize(avg_adr = mean(average_daily_rate, na.rm = TRUE))
+
+# Create a bar chart for average daily rate by hotel
+ggplot(avg_adr_hotel, aes(x = hotel, y = avg_adr, fill = hotel)) +
+  geom_bar(stat = "identity", width = 0.6) +
+  labs(title = "Average Daily Rate by Hotel Type",
+       x = "Hotel Type",
+       y = "Average Daily Rate ($)",
+       fill = "Hotel") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+```
+```{r}
+# Summarize data to calculate average daily rate for each market segment
+avg_adr_market <- data %>%
+  group_by(market_segment) %>%
+  summarize(avg_adr = mean(average_daily_rate, na.rm = TRUE))
+
+# Create a bar chart for average daily rate by market segment
+ggplot(avg_adr_market, aes(x = market_segment, y = avg_adr, fill = market_segment)) +
+  geom_bar(stat = "identity", width = 0.6) +
+  labs(title = "Average Daily Rate by Market Segment",
+       x = "Market Segment",
+       y = "Average Daily Rate ($)",
+       fill = "Market Segment") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+```{r}
+# Calculate the proportions of is_canceled bookings across market_segment
+cancellation_proportions <- data %>%
+  group_by(market_segment) %>%
+  summarize(
+    total_bookings = n(),
+    canceled_bookings = sum(is_canceled),
+    proportion_canceled = round((canceled_bookings / total_bookings) * 100, 2)
+  )
+
+# View the cancellation proportions
+print(cancellation_proportions)
+
+```
+```{r}
+# Create a stacked bar chart to show cancellation proportions
+ggplot(data, aes(x = market_segment, fill = as.factor(is_canceled))) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Proportion of Canceled Bookings by Market Segment",
+    x = "Market Segment",
+    y = "Proportion",
+    fill = "Canceled (1 = Yes, 0 = No)"
+  ) +
+  scale_y_continuous(labels = scales::percent) +
+  theme_minimal()
+
+```
+```{r}
+# View summary statistics for total_stay_nights by hotel type
+summary_stats <- data %>%
+  group_by(hotel) %>%
+  summarize(
+    avg_stay = mean(total_stay_nights, na.rm = TRUE),
+    median_stay = median(total_stay_nights, na.rm = TRUE),
+    max_stay = max(total_stay_nights, na.rm = TRUE),
+    min_stay = min(total_stay_nights, na.rm = TRUE)
+  )
+print(summary_stats)
+```
+```{r}
+# Create a boxplot to visualize variations in total_stay_nights across hotel types
+ggplot(data, aes(x = hotel, y = total_stay_nights, fill = hotel)) +
+  geom_boxplot(outlier.color = "red", outlier.shape = 16) +
+  labs(
+    title = "Variation in Total Stay Nights Across Hotel Types",
+    x = "Hotel Type",
+    y = "Total Stay Nights",
+    fill = "Hotel Type"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")  # Remove legend as hotel is already shown on the x-axis
+
+```
+```{r}
+# Summarize the data to calculate total stays per month
+peak_periods_data <- data %>%
+  group_by(arrival_date_month) %>%
+  summarize(
+    total_weekend_nights = sum(stays_in_weekend_nights, na.rm = TRUE),
+    total_week_nights = sum(stays_in_week_nights, na.rm = TRUE)
+  )
+
+# Convert `arrival_date_month` to a factor with ordered levels for proper month order
+month_levels <- c("January", "February", "March", "April", "May", "June",
+                  "July", "August", "September", "October", "November", "December")
+
+peak_periods_data$arrival_date_month <- factor(peak_periods_data$arrival_date_month, levels = month_levels)
+
+# Melt the data for heatmap visualization
+library(reshape2)
+heatmap_data <- melt(peak_periods_data, id.vars = "arrival_date_month", variable.name = "stay_type", value.name = "total_stays")
+
+# Heatmap visualization
+ggplot(heatmap_data, aes(x = arrival_date_month, y = stay_type, fill = total_stays)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient(low = "lightblue", high = "darkblue", name = "Total Stays") +
+  labs(
+    title = "Stays in Weekend Nights and Week Nights by Month",
+    x = "Arrival Month",
+    y = "Stay Type"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+```
+```{r}
+# Group and summarize data to count bookings with special requests for each hotel type
+special_requests_data <- data %>%
+  group_by(hotel) %>%
+  summarize(
+    bookings_with_special_requests = sum(total_of_special_requests > 0, na.rm = TRUE),
+    total_bookings = n()
+  ) %>%
+  mutate(
+    percentage_with_requests = (bookings_with_special_requests / total_bookings) * 100
+  )
+
+# Print the summary table
+print(special_requests_data)
+
+# Bar chart visualization
+ggplot(special_requests_data, aes(x = hotel, y = bookings_with_special_requests, fill = hotel)) +
+  geom_bar(stat = "identity") +
+  labs(
+    title = "Number of Bookings with Special Requests by Hotel Type",
+    x = "Hotel Type",
+    y = "Number of Bookings with Special Requests",
+    fill = "Hotel Type"
+  ) +
+  theme_minimal()
+
+```
+
